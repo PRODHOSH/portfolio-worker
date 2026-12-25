@@ -1,0 +1,81 @@
+<div align="center">
+
+# portfolio-worker
+
+**The post office and the scoreboard of [my islands](https://github.com/PRODHOSH/portfolio).**
+
+[![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflareworkers&logoColor=white)](https://developers.cloudflare.com/workers/)
+[![D1](https://img.shields.io/badge/database-D1-1b2145?logo=sqlite&logoColor=white)](https://developers.cloudflare.com/d1/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-7-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
+[![Dependencies at runtime: 0](https://img.shields.io/badge/runtime%20dependencies-0-2c716d)](package.json)
+
+</div>
+
+My portfolio is a small game: ten islands, a plane, and a solar system above them. Visitors can throw a note into the sea in a bottle, and race for a place on fourteen leaderboards. This is the small server that lets them share those with each other.
+
+The website works without it. Notes and scores then stay in the visitor's own browser.
+
+## What it does
+
+| Route | What it is for |
+|---|---|
+| `GET /v1/notes?place=…` | The approved notes of a place |
+| `POST /v1/notes` | Leave a note. Nobody sees it until I approve it |
+| `GET /v1/scores?race=…` | The ten best scores of a race, and your own rank |
+| `POST /v1/scores` | Send a score. A worse one never replaces a better one |
+| `/owner` | The back room, behind a key: approve notes, remove names and scores |
+
+## How it stays tidy
+
+- **No accounts.** A visitor is a fingerprint of a random number their own browser made up
+- **No addresses kept.** Requests are counted with a salted hash that changes every day, and old days are deleted
+- **Read before shown.** Every note waits for approval, links are refused, and so are rude names
+- **Hard to flood.** There are limits per day and a limit on how many notes can wait
+- **Only my site may use it from a browser.** `ORIGINS` lists who
+
+Scores are sent by the visitor's browser, so somebody determined can fake one. Impossible scores are refused, and I can delete the rest.
+
+## Try it on your computer
+
+You need Node 22 or newer.
+
+```bash
+npm install
+```
+
+Copy `.dev.vars.example` to `.dev.vars` and put two random strings of your own in it. Then:
+
+```bash
+npm run dev
+```
+
+It runs on [localhost:8787](http://localhost:8787). The tests start their own copy with an empty database:
+
+```bash
+npm test
+```
+
+To use it from the website, put `VITE_API_URL=http://localhost:8787` in `.env.development.local` of the website and restart it.
+
+## Put it online
+
+1. `npx wrangler login`
+2. `npx wrangler d1 create portfolio-worker`, then put the id it prints into `wrangler.jsonc` as `database_id`
+3. `npm run migrate` creates the tables
+4. `npm run deploy` prints the address of the worker
+5. `npx wrangler secret put OWNER_KEY`, then `npx wrangler secret put SALT`. Type a different long random string for each
+6. In the settings of the website, set `VITE_API_URL` to that address and build it again. The build adds the address to the security header by itself
+
+If the website has another address than prodhosh.me, such as a `pages.dev` one, add it to `ORIGINS` in `wrangler.jsonc` and deploy again.
+
+## Where things are
+
+| File | What is in it |
+|---|---|
+| [`src/index.ts`](src/index.ts) | The routes, the limits and the database |
+| [`src/races.ts`](src/races.ts) | Which places and races exist, and which scores are possible |
+| [`src/text.ts`](src/text.ts) | Cleaning up what people type |
+| [`src/owner.ts`](src/owner.ts) | The back room |
+| [`migrations/`](migrations) | The tables |
+
+**Built by [Prodhosh](https://prodhosh.me)** with Claude Opus 5.6.

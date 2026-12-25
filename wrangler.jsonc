@@ -1,0 +1,20 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "portfolio-worker",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  "vars": {
+    // Sites that may use this API. Comma separated, no slash at the end.
+    "ORIGINS": "https://prodhosh.me,https://www.prodhosh.me",
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "portfolio-worker",
+      "migrations_dir": "migrations",
+      // `npx wrangler d1 create portfolio-worker` prints the id. Put it here:
+      // "database_id": "",
+    },
+  ],
+}
