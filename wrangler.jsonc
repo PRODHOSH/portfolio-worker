@@ -3,7 +3,9 @@
   "name": "portfolio-worker",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
-  "observability": { "enabled": true },
+  "observability": {
+    "enabled": true,
+  },
   "vars": {
     // Sites that may use this API. Comma separated, no slash at the end.
     "ORIGINS": "https://prodhosh.me,https://www.prodhosh.me",
@@ -13,8 +15,8 @@
       "binding": "DB",
       "database_name": "portfolio-worker",
       "migrations_dir": "migrations",
-      // `npx wrangler d1 create portfolio-worker` prints the id. Put it here:
-      // "database_id": "",
+      // Printed by `npx wrangler d1 create portfolio-worker`. An address, not a secret.
+      "database_id": "386e1f57-5b98-405f-9bc2-4aa268fd4e4e",
     },
   ],
 }
