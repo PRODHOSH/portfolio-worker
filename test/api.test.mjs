@@ -8,7 +8,7 @@ import { after, before, test } from 'node:test';
 /** Runs the real Worker on this machine with an empty database of its own, and asks it everything. */
 const PORT = 8799,
   URL_ = `http://127.0.0.1:${PORT}`,
-  KEY = 'test-owner-key-0123456789',
+  KEY = 'test-password',
   SITE = 'https://prodhosh.me',
   dir = mkdtempSync(join(tmpdir(), 'islands-api-'));
 let dev;
@@ -41,7 +41,7 @@ before(async () => {
       '--persist-to',
       dir,
       '--var',
-      `OWNER_KEY:${KEY}`,
+      `ADMIN_PASSWORD:${KEY}`,
       '--var',
       'SALT:test',
       '--var',
@@ -75,14 +75,14 @@ test('a note stays hidden until the owner shows it', async () => {
   assert.equal((await ask('/v1/notes', n)).status, 201);
   assert.equal((await ask('/v1/notes', n)).status, 201, 'sending it twice is fine');
   assert.deepEqual((await ask('/v1/notes?place=moon')).json.notes, []);
-  const { list } = (await ask('/v1/owner/notes', undefined, asOwner)).json;
+  const { list } = (await ask('/v1/admin/notes', undefined, asOwner)).json;
   assert.equal(list.length, 1, 'and it is kept once');
   assert.equal(list[0].text, 'Hello from <b>up here</b>');
-  assert.equal((await ask('/v1/owner/notes', { id: list[0].id, act: 'show' }, asOwner)).json.ok, true);
+  assert.equal((await ask('/v1/admin/notes', { id: list[0].id, act: 'show' }, asOwner)).json.ok, true);
   const seen = (await ask('/v1/notes?place=moon')).json.notes;
   assert.equal(seen.length, 1);
   assert.deepEqual(Object.keys(seen[0]).sort(), ['at', 'id', 'name', 'text'], 'nothing about the visitor gets out');
-  await ask('/v1/owner/notes', { id: list[0].id, act: 'delete' }, asOwner);
+  await ask('/v1/admin/notes', { id: list[0].id, act: 'delete' }, asOwner);
   assert.deepEqual((await ask('/v1/notes?place=moon')).json.notes, []);
 });
 test('bad notes are refused', async () => {
@@ -151,10 +151,10 @@ test('impossible scores and rude names are refused', async () => {
   ])
     assert.equal((await ask('/v1/scores', { ...ok, ...o })).status, s, JSON.stringify(o));
 });
-test('only the owner gets into the back room', async () => {
+test('only the owner gets into the admin page', async () => {
   for (const h of [{}, { authorization: 'Bearer ' }, { authorization: 'Bearer nope' }])
-    assert.equal((await ask('/v1/owner/notes', undefined, { headers: h })).status, 401);
-  const r = await fetch(`${URL_}/owner`);
+    assert.equal((await ask('/v1/admin/notes', undefined, { headers: h })).status, 401);
+  const r = await fetch(`${URL_}/admin`);
   assert.equal(r.status, 200);
   assert.match(r.headers.get('content-security-policy'), /script-src 'nonce-/);
 });
@@ -175,4 +175,12 @@ test('somebody who does not stop is stopped', async () => {
   for (let i = 0; i < 16 && s !== 429; i++)
     s = (await ask('/v1/notes', { place: 'mars', text: `note ${i}`, me: id(200 + i) })).status;
   assert.equal(s, 429);
+});
+// last, because it locks this address out
+test('guessing the password is stopped, even with the right one', async () => {
+  const guess = (p) => ask('/v1/admin/notes', undefined, { headers: { authorization: `Bearer ${p}` } });
+  let n = 0;
+  while ((await guess(`wrong-${n}`)).status === 401 && n < 40) n++;
+  assert.ok(n > 0 && n <= 20, `${n} guesses`);
+  assert.equal((await guess(KEY)).status, 429);
 });

@@ -1,4 +1,4 @@
 # Copy to .dev.vars for local work. Never commit .dev.vars.
-OWNER_KEY=a-long-random-string-of-your-own
+ADMIN_PASSWORD=a-password-of-your-own
 SALT=another-long-random-string
 ORIGINS=http://localhost:5250,http://localhost:5251

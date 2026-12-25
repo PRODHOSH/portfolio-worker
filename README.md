@@ -17,13 +17,13 @@ The website works without it. Notes and scores then stay in the visitor's own br
 
 ## What it does
 
-| Route | What it is for |
-|---|---|
-| `GET /v1/notes?place=…` | The approved notes of a place |
-| `POST /v1/notes` | Leave a note. Nobody sees it until I approve it |
-| `GET /v1/scores?race=…` | The ten best scores of a race, and your own rank |
-| `POST /v1/scores` | Send a score. A worse one never replaces a better one |
-| `/owner` | The back room, behind a key: approve notes, remove names and scores |
+| Route                   | What it is for                                                     |
+| ----------------------- | ------------------------------------------------------------------ |
+| `GET /v1/notes?place=…` | The approved notes of a place                                      |
+| `POST /v1/notes`        | Leave a note. Nobody sees it until I approve it                    |
+| `GET /v1/scores?race=…` | The ten best scores of a race, and your own rank                   |
+| `POST /v1/scores`       | Send a score. A worse one never replaces a better one              |
+| `/admin`                | My page, behind a password: approve notes, remove names and scores |
 
 ## How it stays tidy
 
@@ -43,7 +43,7 @@ You need Node 22 or newer.
 npm install
 ```
 
-Copy `.dev.vars.example` to `.dev.vars` and put two random strings of your own in it. Then:
+Copy `.dev.vars.example` to `.dev.vars` and fill in a password and a random string of your own. Then:
 
 ```bash
 npm run dev
@@ -63,19 +63,19 @@ To use it from the website, put `VITE_API_URL=http://localhost:8787` in `.env.de
 2. `npx wrangler d1 create portfolio-worker`, then put the id it prints into `wrangler.jsonc` as `database_id`
 3. `npm run migrate` creates the tables
 4. `npm run deploy` prints the address of the worker
-5. `npx wrangler secret put OWNER_KEY`, then `npx wrangler secret put SALT`. Type a different long random string for each
+5. `npx wrangler secret put ADMIN_PASSWORD` asks for the password of `/admin`, at least 10 characters. `openssl rand -hex 32 | npx wrangler secret put SALT` makes a random salt that nobody has to remember
 6. In the settings of the website, set `VITE_API_URL` to that address and build it again. The build adds the address to the security header by itself
 
 If the website has another address than prodhosh.me, such as a `pages.dev` one, add it to `ORIGINS` in `wrangler.jsonc` and deploy again.
 
 ## Where things are
 
-| File | What is in it |
-|---|---|
-| [`src/index.ts`](src/index.ts) | The routes, the limits and the database |
+| File                           | What is in it                                               |
+| ------------------------------ | ----------------------------------------------------------- |
+| [`src/index.ts`](src/index.ts) | The routes, the limits and the database                     |
 | [`src/races.ts`](src/races.ts) | Which places and races exist, and which scores are possible |
-| [`src/text.ts`](src/text.ts) | Cleaning up what people type |
-| [`src/owner.ts`](src/owner.ts) | The back room |
-| [`migrations/`](migrations) | The tables |
+| [`src/text.ts`](src/text.ts)   | Cleaning up what people type                                |
+| [`src/admin.ts`](src/admin.ts) | The admin page                                              |
+| [`migrations/`](migrations)    | The tables                                                  |
 
 **Built by [Prodhosh](https://prodhosh.me)** with Claude Opus 5.6.

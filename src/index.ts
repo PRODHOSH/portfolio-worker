@@ -1,4 +1,4 @@
-import { ownerPage } from './owner';
+import { adminPage } from './admin';
 import { PLACES, RACES, type Race } from './races';
 import { line, linked, rude } from './text';
 
@@ -8,7 +8,7 @@ interface Env {
   /** Sites that may call this, comma separated. */
   ORIGINS: string;
   /** Secret: what the owner types to read and approve notes. */
-  OWNER_KEY: string;
+  ADMIN_PASSWORD: string;
   /** Secret: mixed into the hashes used for counting requests. */
   SALT: string;
 }
@@ -22,8 +22,8 @@ class Oops extends Error {
 }
 const DAY = 86_400_000,
   TOP = 10,
-  /** Per address and day. */
-  MAX = { note: 12, score: 400, key: 20 },
+  /** Per address and day. For the password: wrong guesses. */
+  MAX = { note: 12, score: 400, password: 20 },
   /** Notes nobody has read yet. Past this, somebody is flooding. */
   WAITING = 400;
 
@@ -32,16 +32,24 @@ const digest = (s: string) => crypto.subtle.digest('SHA-256', new TextEncoder().
 const print = async (s: string) => hex(await digest(s)).slice(0, 32);
 
 /** Count this against today's limit. The address itself is never stored. */
-async function count(env: Env, ctx: ExecutionContext, req: Request, what: keyof typeof MAX) {
+async function count(env: Env, ctx: ExecutionContext, req: Request, what: keyof typeof MAX, look = false) {
   if (!env.SALT) throw new Oops(503, 'Not set up yet');
   const day = Math.floor(Date.now() / DAY),
     ip = req.headers.get('cf-connecting-ip') ?? 'local',
     // one house usually has a whole /64 of v6 addresses
     net = ip.includes(':') ? ip.split(':').slice(0, 4).join(':') : ip,
-    key = await print(`${env.SALT}|${day}|${what}|${net}`),
-    r = await env.DB.prepare('INSERT INTO hits (day, key, n) VALUES (?1, ?2, 1) ON CONFLICT DO UPDATE SET n = n + 1 RETURNING n')
-      .bind(day, key)
-      .first<{ n: number }>();
+    key = await print(`${env.SALT}|${day}|${what}|${net}`);
+  if (look) {
+    // only see whether the limit was reached already
+    const n = await env.DB.prepare('SELECT n FROM hits WHERE day = ? AND key = ?').bind(day, key).first<number>('n');
+    if ((n ?? 0) >= MAX[what]) throw new Oops(429, 'Too many wrong tries. Come back tomorrow');
+    return;
+  }
+  const r = await env.DB.prepare(
+    'INSERT INTO hits (day, key, n) VALUES (?1, ?2, 1) ON CONFLICT DO UPDATE SET n = n + 1 RETURNING n',
+  )
+    .bind(day, key)
+    .first<{ n: number }>();
   if (r?.n === 1) ctx.waitUntil(env.DB.prepare('DELETE FROM hits WHERE day < ?').bind(day).run());
   if ((r?.n ?? 0) > MAX[what]) throw new Oops(429, 'That is enough for today. Come back tomorrow');
 }
@@ -150,14 +158,17 @@ async function addScore(env: Env, ctx: ExecutionContext, req: Request) {
 /* ---------- the owner ---------- */
 async function owner(env: Env, ctx: ExecutionContext, req: Request, url: URL) {
   const given = req.headers.get('authorization')?.replace(/^Bearer /, '') ?? '';
-  if (!env.OWNER_KEY || env.OWNER_KEY.length < 16) throw new Oops(503, 'Set OWNER_KEY first, at least 16 characters');
-  const same = crypto.subtle.timingSafeEqual(await digest(given), await digest(env.OWNER_KEY));
+  if (!env.ADMIN_PASSWORD || env.ADMIN_PASSWORD.length < 10)
+    throw new Oops(503, 'Set ADMIN_PASSWORD first, at least 10 characters');
+  // after too many wrong guesses even the right one has to wait, or guessing could go on for ever
+  await count(env, ctx, req, 'password', true);
+  const same = crypto.subtle.timingSafeEqual(await digest(given), await digest(env.ADMIN_PASSWORD));
   if (!same) {
-    await count(env, ctx, req, 'key');
-    throw new Oops(401, 'That is not the key');
+    if (given) await count(env, ctx, req, 'password');
+    throw new Oops(401, 'Wrong password');
   }
   const at = `${req.method} ${url.pathname}`;
-  if (at === 'GET /v1/owner/notes') {
+  if (at === 'GET /v1/admin/notes') {
     const ok = url.searchParams.get('show') === 'shown' ? 1 : 0;
     return {
       list: (
@@ -165,11 +176,11 @@ async function owner(env: Env, ctx: ExecutionContext, req: Request, url: URL) {
       ).results,
     };
   }
-  if (at === 'GET /v1/owner/scores')
+  if (at === 'GET /v1/admin/scores')
     return {
       list: (await env.DB.prepare('SELECT race, who, name, score, at FROM scores ORDER BY at DESC LIMIT 200').all()).results,
     };
-  if (at === 'POST /v1/owner/notes') {
+  if (at === 'POST /v1/admin/notes') {
     const { id, act } = await body(req);
     if (!Number.isInteger(id)) throw new Oops(400, 'Which note?');
     const sql =
@@ -183,7 +194,7 @@ async function owner(env: Env, ctx: ExecutionContext, req: Request, url: URL) {
     if (!sql) throw new Oops(400, 'Do what with it?');
     return { ok: (await env.DB.prepare(sql).bind(id).run()).meta.changes > 0 };
   }
-  if (at === 'POST /v1/owner/scores') {
+  if (at === 'POST /v1/admin/scores') {
     const { race, who } = await body(req);
     return {
       ok:
@@ -223,7 +234,7 @@ export default {
         });
       if (req.method !== 'GET' && req.method !== 'POST') throw new Oops(405, 'Only GET and POST');
       if (req.method === 'POST' && from && !known && from !== url.origin) throw new Oops(403, 'Not from there');
-      if (url.pathname.startsWith('/v1/owner/')) return json(await owner(env, ctx, req, url));
+      if (url.pathname.startsWith('/v1/admin/')) return json(await owner(env, ctx, req, url));
       switch (`${req.method} ${url.pathname}`) {
         case 'GET /v1/notes':
           return json(await readNotes(env, url.searchParams.get('place') ?? ''), 200, 'public, max-age=60');
@@ -235,9 +246,9 @@ export default {
         }
         case 'POST /v1/scores':
           return json(await addScore(env, ctx, req), 201);
-        case 'GET /owner': {
+        case 'GET /admin': {
           const nonce = crypto.randomUUID().replaceAll('-', '');
-          return new Response(ownerPage(nonce), {
+          return new Response(adminPage(nonce), {
             headers: {
               ...base,
               'content-type': 'text/html; charset=utf-8',
