@@ -16,6 +16,8 @@
   "vars": {
     // Sites that may use this API. Comma separated, no slash at the end.
     "ORIGINS": "https://prodhosh.me,https://www.prodhosh.me",
+    // Turnstile's site key. Public: every browser gets to see it. The check starts once TURNSTILE_SECRET is set too.
+    "TURNSTILE_KEY": "0x4AAAAAAHBaPvYoEqAl76n5",
   },
   "d1_databases": [
     {

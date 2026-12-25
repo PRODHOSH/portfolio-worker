@@ -383,3 +383,8 @@ th:last-child {
     display: none;
   }
 }
+
+/* Turnstile takes no room until it wants a click */
+#check:has(iframe) {
+  margin-bottom: 14px;
+}

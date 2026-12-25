@@ -52,6 +52,8 @@ before(async () => {
       '--var',
       'SALT:test',
       '--var',
+      'TURNSTILE_SECRET:',
+      '--var',
       `ORIGINS:${SITE}`,
     ],
     {
@@ -216,7 +218,10 @@ test('nobody else gets into the admin page', async () => {
   assert.equal((await ask('/v1/admin/notes', { ids: ['1 OR 1=1'], act: 'delete' }, asOwner)).status, 400);
   const page = await fetch(`${URL_}/admin`);
   assert.equal(page.status, 200);
-  assert.match(page.headers.get('content-security-policy'), /default-src 'none'; script-src 'self';.*frame-ancestors 'none'/);
+  assert.match(
+    page.headers.get('content-security-policy'),
+    /default-src 'none'; script-src 'self' https:\/\/challenges\.cloudflare\.com;.*frame-ancestors 'none'/,
+  );
   assert.match(page.headers.get('x-robots-tag'), /noindex/);
 });
 test('signing out ends the session, here or everywhere', async () => {

@@ -1,4 +1,5 @@
 import { admin } from './admin';
+import { guarded, human } from './human';
 import { PLACES, RACES, type Race } from './races';
 import { line, linked, rude } from './text';
 import { body, count, netOf, Oops, print, type Env } from './tools';
@@ -7,6 +8,12 @@ import { body, count, netOf, Oops, print, type Env } from './tools';
 const TOP = 10,
   /** Notes nobody has read yet. Past this, somebody is flooding. */
   WAITING = 400;
+
+const originsOf = (env: Env) =>
+  (env.ORIGINS ?? '')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
 
 /** Visitors are known by the fingerprint of a random number their browser made up. */
 const visitor = (me: unknown) => {
@@ -32,6 +39,12 @@ async function addNote(env: Env, ctx: ExecutionContext, req: Request) {
   if (name === null) throw new Oops(400, 'That name is too long');
   if (linked(`${text} ${name}`)) throw new Oops(400, 'Links are not allowed in notes');
   const who = await visitor(b.me);
+  await human(
+    env,
+    b.human,
+    'note',
+    originsOf(env).map((o) => new URL(o).hostname),
+  );
   await count(env, ctx, req, 'note');
   const r = await env.DB.prepare(
     'INSERT INTO notes (place, text, name, who, at) SELECT ?1, ?2, ?3, ?4, ?5 WHERE (SELECT COUNT(*) FROM notes WHERE ok = 0) < ?6 ON CONFLICT DO NOTHING',
@@ -101,7 +114,7 @@ export default {
   async fetch(req, env, ctx): Promise<Response> {
     const url = new URL(req.url),
       from = req.headers.get('origin'),
-      known = !!from && (env.ORIGINS ?? '').split(',').some((o) => o.trim() === from),
+      known = !!from && originsOf(env).includes(from),
       base: Record<string, string> = {
         vary: 'Origin',
         'x-content-type-options': 'nosniff',
@@ -144,6 +157,9 @@ export default {
         }
         case 'POST /v1/scores':
           return json(await addScore(env, ctx, req), 201);
+        // the public Turnstile key, or null while it is switched off
+        case 'GET /v1/check':
+          return json({ key: guarded(env) ? env.TURNSTILE_KEY : null }, 200, 'public, max-age=300');
         case 'GET /':
           return json({ ok: true });
       }

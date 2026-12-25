@@ -31,6 +31,7 @@ The website works without it. Notes and scores then stay in the visitor's own br
 - **No addresses kept.** Requests are counted with a salted hash that changes every day, and old days are deleted
 - **Read before shown.** Every note waits for approval, links are refused, and so are rude names
 - **Hard to flood.** Cloudflare's rate limiter answers first, then there are limits per day and a limit on how many notes can wait
+- **No robots.** [Turnstile](https://developers.cloudflare.com/turnstile/) checks whoever leaves a note or signs in, and asks for a click only when it is unsure
 - **Only my site may use it from a browser.** `ORIGINS` lists who
 
 ## How the admin page is locked
@@ -64,6 +65,8 @@ It runs on [localhost:8787](http://localhost:8787). The tests start their own co
 npm test
 ```
 
+Some of them ask Cloudflare's Turnstile test keys, so they need the internet.
+
 To use it from the website, put `VITE_API_URL=http://localhost:8787` in `.env.development.local` of the website and restart it.
 
 ## Put it online
@@ -73,7 +76,8 @@ To use it from the website, put `VITE_API_URL=http://localhost:8787` in `.env.de
 3. `npm run deploy` creates the tables, puts the worker online and prints its address
 4. `openssl rand -hex 32 | npx wrangler secret put SALT` makes a random salt that nobody has to remember
 5. `npm run password` asks for a password and shows a QR code for Google Authenticator. Run it again for a new password or a new phone
-6. In the settings of the website, set `VITE_API_URL` to that address and build it again. The build adds the address to the security header by itself
+6. Optional: create a Turnstile widget for the website's and the worker's host names. Put its site key into `wrangler.jsonc` as `TURNSTILE_KEY`, deploy, then run `npx wrangler secret put TURNSTILE_SECRET`. The check starts when both are there, and `npx wrangler secret delete TURNSTILE_SECRET` switches it off
+7. In the settings of the website, set `VITE_API_URL` to that address and build it again. The build adds the address to the security header by itself
 
 If the website has another address than prodhosh.me, such as a `pages.dev` one, add it to `ORIGINS` in `wrangler.jsonc` and deploy again.
 
@@ -86,6 +90,7 @@ If the website has another address than prodhosh.me, such as a `pages.dev` one, 
 | [`src/text.ts`](src/text.ts)                   | Cleaning up what people type                                |
 | [`src/admin.ts`](src/admin.ts)                 | Signing in, and what the admin page may do                  |
 | [`src/totp.ts`](src/totp.ts)                   | The codes of the authenticator app                          |
+| [`src/human.ts`](src/human.ts)                 | Asking Turnstile whether this is a person                   |
 | [`src/tools.ts`](src/tools.ts)                 | The limits, and what everything else shares                 |
 | [`public/`](public)                            | The admin page itself                                       |
 | [`scripts/password.mjs`](scripts/password.mjs) | Sets the password and connects the phone                    |

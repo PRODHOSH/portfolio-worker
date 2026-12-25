@@ -89,6 +89,48 @@ const fail = (e) => {
   else say(e.message, true);
 };
 
+/* ---------- is this a person? ---------- */
+const TURNSTILE = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+let widget = null,
+  pass = '';
+/** Cloudflare's check, when the worker has it switched on. It shows itself only if it wants a click. */
+async function check() {
+  if (widget !== null) return again();
+  const { key } = await fetch('/v1/check').then((r) => r.json());
+  if (!key || widget !== null) return;
+  widget = '';
+  // this page refuses scripts from anywhere else, so the one exception is spelled out
+  const rule = window.trustedTypes?.createPolicy('turnstile', { createScriptURL: () => TURNSTILE });
+  await new Promise((done, no) => {
+    const s = el('script', { async: true, onload: done, onerror: no });
+    s.src = rule ? rule.createScriptURL('') : TURNSTILE;
+    document.head.append(s);
+  });
+  widget = window.turnstile.render('#check', {
+    sitekey: key,
+    action: 'login',
+    theme: 'light',
+    size: 'flexible',
+    appearance: 'interaction-only',
+    callback: (t) => (pass = t),
+    'expired-callback': () => (pass = ''),
+    'error-callback': () => {
+      pass = '';
+      $('#no').textContent = 'The check for robots did not load. An ad blocker may be stopping it';
+      return true;
+    },
+  });
+}
+/** A pass works once. */
+function again() {
+  pass = '';
+  if (widget) window.turnstile.reset(widget);
+}
+async function passed() {
+  for (let i = 0; widget !== null && !pass && i < 60; i++) await new Promise((r) => setTimeout(r, 250));
+  return pass;
+}
+
 /* ---------- the door ---------- */
 function door(why = '') {
   d = null;
@@ -96,6 +138,7 @@ function door(why = '') {
   $('#desk').hidden = true;
   $('#door').hidden = false;
   $('#no').textContent = why;
+  check().catch(() => (widget = null));
   document.title = 'Islands admin';
 }
 $('#in').onsubmit = async (e) => {
@@ -104,13 +147,14 @@ $('#in').onsubmit = async (e) => {
   b.disabled = true;
   $('#no').textContent = '';
   try {
-    await call('login', { password: $('#pw').value, code: $('#code').value });
+    await call('login', { password: $('#pw').value, code: $('#code').value, human: await passed() });
     $('#in').reset();
     view = 'waiting';
     await load();
     $('#hello').focus();
   } catch (err) {
     $('#no').textContent = err.message;
+    again();
     $('#code').value = '';
     $('#code').focus();
   }

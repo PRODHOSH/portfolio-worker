@@ -8,6 +8,9 @@ export interface Env {
   /** Secrets: the two things needed to sign in to /admin. `npm run password` sets both. */
   ADMIN_PASSWORD: string;
   ADMIN_TOTP: string;
+  /** Turnstile. The key is public and goes to the browser, the secret stays here. Without both there is no check. */
+  TURNSTILE_KEY?: string;
+  TURNSTILE_SECRET?: string;
   /** Cloudflare's own limiters. They answer before the database is touched. */
   BURST: RateLimit;
   LOGIN: RateLimit;

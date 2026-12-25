@@ -1,3 +1,4 @@
+import { human } from './human';
 import { RACES } from './races';
 import { body, count, digest, forget, hex, netOf, Oops, today, type Env } from './tools';
 import { checkCode } from './totp';
@@ -22,6 +23,7 @@ async function login(env: Env, ctx: ExecutionContext, req: Request): Promise<Ans
   if (!env.ADMIN_TOTP || (env.ADMIN_PASSWORD ?? '').length < 10) throw new Oops(503, 'Not set up yet. Run npm run password');
   if (!(await env.LOGIN.limit({ key: netOf(req) })).success) throw new Oops(429, 'Too fast. Wait a minute');
   const b = await body(req);
+  await human(env, b.human, 'login', [new URL(req.url).hostname]);
   // counted before it is checked, so that many tries at once cannot slip through
   await count(env, ctx, req, 'login');
   const right = await same(String(b.password ?? ''), env.ADMIN_PASSWORD),
