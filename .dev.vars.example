@@ -1,4 +1,6 @@
-# Copy to .dev.vars for local work. Never commit .dev.vars.
-ADMIN_PASSWORD=a-password-of-your-own
+# Copy to .dev.vars for local work. Never commit .dev.vars, and never use these values online.
 SALT=another-long-random-string
+ADMIN_PASSWORD=a-password-of-your-own
+# Put this key into an authenticator app by hand
+ADMIN_TOTP=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP
 ORIGINS=http://localhost:5250,http://localhost:5251

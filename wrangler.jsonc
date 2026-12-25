@@ -6,6 +6,13 @@
   "observability": {
     "enabled": true,
   },
+  // The admin page. Files are served without running the worker.
+  "assets": { "directory": "./public" },
+  // Requests per address and minute. Only the id has to be different from other workers of the same account.
+  "ratelimits": [
+    { "name": "BURST", "namespace_id": "4101", "simple": { "limit": 120, "period": 60 } },
+    { "name": "LOGIN", "namespace_id": "4102", "simple": { "limit": 20, "period": 60 } },
+  ],
   "vars": {
     // Sites that may use this API. Comma separated, no slash at the end.
     "ORIGINS": "https://prodhosh.me,https://www.prodhosh.me",

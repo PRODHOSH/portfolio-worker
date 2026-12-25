@@ -1,71 +1,13 @@
-import { adminPage } from './admin';
+import { admin } from './admin';
 import { PLACES, RACES, type Race } from './races';
 import { line, linked, rude } from './text';
+import { body, count, netOf, Oops, print, type Env } from './tools';
 
-/** Notes and leaderboards for prodhosh.me. Two public tables, one owner, no accounts and no personal data. */
-interface Env {
-  DB: D1Database;
-  /** Sites that may call this, comma separated. */
-  ORIGINS: string;
-  /** Secret: what the owner types to read and approve notes. */
-  ADMIN_PASSWORD: string;
-  /** Secret: mixed into the hashes used for counting requests. */
-  SALT: string;
-}
-class Oops extends Error {
-  constructor(
-    public status: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
-const DAY = 86_400_000,
-  TOP = 10,
-  /** Per address and day. For the password: wrong guesses. */
-  MAX = { note: 12, score: 400, password: 20 },
+/** Notes and leaderboards for prodhosh.me. Two public tables, one owner, no visitor accounts and no personal data. */
+const TOP = 10,
   /** Notes nobody has read yet. Past this, somebody is flooding. */
   WAITING = 400;
 
-const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
-const digest = (s: string) => crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
-const print = async (s: string) => hex(await digest(s)).slice(0, 32);
-
-/** Count this against today's limit. The address itself is never stored. */
-async function count(env: Env, ctx: ExecutionContext, req: Request, what: keyof typeof MAX, look = false) {
-  if (!env.SALT) throw new Oops(503, 'Not set up yet');
-  const day = Math.floor(Date.now() / DAY),
-    ip = req.headers.get('cf-connecting-ip') ?? 'local',
-    // one house usually has a whole /64 of v6 addresses
-    net = ip.includes(':') ? ip.split(':').slice(0, 4).join(':') : ip,
-    key = await print(`${env.SALT}|${day}|${what}|${net}`);
-  if (look) {
-    // only see whether the limit was reached already
-    const n = await env.DB.prepare('SELECT n FROM hits WHERE day = ? AND key = ?').bind(day, key).first<number>('n');
-    if ((n ?? 0) >= MAX[what]) throw new Oops(429, 'Too many wrong tries. Come back tomorrow');
-    return;
-  }
-  const r = await env.DB.prepare(
-    'INSERT INTO hits (day, key, n) VALUES (?1, ?2, 1) ON CONFLICT DO UPDATE SET n = n + 1 RETURNING n',
-  )
-    .bind(day, key)
-    .first<{ n: number }>();
-  if (r?.n === 1) ctx.waitUntil(env.DB.prepare('DELETE FROM hits WHERE day < ?').bind(day).run());
-  if ((r?.n ?? 0) > MAX[what]) throw new Oops(429, 'That is enough for today. Come back tomorrow');
-}
-async function body(req: Request): Promise<Record<string, unknown>> {
-  if (!req.headers.get('content-type')?.startsWith('application/json')) throw new Oops(415, 'Send JSON');
-  if (+(req.headers.get('content-length') ?? 0) > 4096) throw new Oops(413, 'Too long');
-  const t = await req.text();
-  if (t.length > 4096) throw new Oops(413, 'Too long');
-  try {
-    const j: unknown = JSON.parse(t);
-    if (j && typeof j === 'object' && !Array.isArray(j)) return j as Record<string, unknown>;
-  } catch {
-    // answered below
-  }
-  throw new Oops(400, 'That is not valid JSON');
-}
 /** Visitors are known by the fingerprint of a random number their browser made up. */
 const visitor = (me: unknown) => {
   if (typeof me !== 'string' || !/^[0-9a-f]{32}$/.test(me)) throw new Oops(400, 'Missing visitor number');
@@ -155,56 +97,6 @@ async function addScore(env: Env, ctx: ExecutionContext, req: Request) {
   return board(env, id, who);
 }
 
-/* ---------- the owner ---------- */
-async function owner(env: Env, ctx: ExecutionContext, req: Request, url: URL) {
-  const given = req.headers.get('authorization')?.replace(/^Bearer /, '') ?? '';
-  if (!env.ADMIN_PASSWORD || env.ADMIN_PASSWORD.length < 10)
-    throw new Oops(503, 'Set ADMIN_PASSWORD first, at least 10 characters');
-  // after too many wrong guesses even the right one has to wait, or guessing could go on for ever
-  await count(env, ctx, req, 'password', true);
-  const same = crypto.subtle.timingSafeEqual(await digest(given), await digest(env.ADMIN_PASSWORD));
-  if (!same) {
-    if (given) await count(env, ctx, req, 'password');
-    throw new Oops(401, 'Wrong password');
-  }
-  const at = `${req.method} ${url.pathname}`;
-  if (at === 'GET /v1/admin/notes') {
-    const ok = url.searchParams.get('show') === 'shown' ? 1 : 0;
-    return {
-      list: (
-        await env.DB.prepare('SELECT id, place, text, name, at FROM notes WHERE ok = ? ORDER BY at DESC LIMIT 200').bind(ok).all()
-      ).results,
-    };
-  }
-  if (at === 'GET /v1/admin/scores')
-    return {
-      list: (await env.DB.prepare('SELECT race, who, name, score, at FROM scores ORDER BY at DESC LIMIT 200').all()).results,
-    };
-  if (at === 'POST /v1/admin/notes') {
-    const { id, act } = await body(req);
-    if (!Number.isInteger(id)) throw new Oops(400, 'Which note?');
-    const sql =
-      act === 'show'
-        ? 'UPDATE notes SET ok = 1 WHERE id = ?'
-        : act === 'hide'
-          ? 'UPDATE notes SET ok = 0 WHERE id = ?'
-          : act === 'delete'
-            ? 'DELETE FROM notes WHERE id = ?'
-            : '';
-    if (!sql) throw new Oops(400, 'Do what with it?');
-    return { ok: (await env.DB.prepare(sql).bind(id).run()).meta.changes > 0 };
-  }
-  if (at === 'POST /v1/admin/scores') {
-    const { race, who } = await body(req);
-    return {
-      ok:
-        (await env.DB.prepare('DELETE FROM scores WHERE race = ? AND who = ?').bind(String(race), String(who)).run()).meta
-          .changes > 0,
-    };
-  }
-  throw new Oops(404, 'Nothing here');
-}
-
 export default {
   async fetch(req, env, ctx): Promise<Response> {
     const url = new URL(req.url),
@@ -234,7 +126,13 @@ export default {
         });
       if (req.method !== 'GET' && req.method !== 'POST') throw new Oops(405, 'Only GET and POST');
       if (req.method === 'POST' && from && !known && from !== url.origin) throw new Oops(403, 'Not from there');
-      if (url.pathname.startsWith('/v1/admin/')) return json(await owner(env, ctx, req, url));
+      if (!(await env.BURST.limit({ key: netOf(req) })).success) throw new Oops(429, 'Too fast. Wait a minute');
+      if (url.pathname.startsWith('/v1/admin/')) {
+        delete base['access-control-allow-origin']; // not even the website gets to read these
+        const { data, cookie } = await admin(env, ctx, req, url);
+        if (cookie) base['set-cookie'] = cookie;
+        return json(data);
+      }
       switch (`${req.method} ${url.pathname}`) {
         case 'GET /v1/notes':
           return json(await readNotes(env, url.searchParams.get('place') ?? ''), 200, 'public, max-age=60');
@@ -246,18 +144,6 @@ export default {
         }
         case 'POST /v1/scores':
           return json(await addScore(env, ctx, req), 201);
-        case 'GET /admin': {
-          const nonce = crypto.randomUUID().replaceAll('-', '');
-          return new Response(adminPage(nonce), {
-            headers: {
-              ...base,
-              'content-type': 'text/html; charset=utf-8',
-              'cache-control': 'no-store',
-              'x-robots-tag': 'noindex',
-              'content-security-policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
-            },
-          });
-        }
         case 'GET /':
           return json({ ok: true });
       }

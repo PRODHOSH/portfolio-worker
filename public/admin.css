@@ -1,0 +1,385 @@
+@font-face {
+  font-family: Dela;
+  src: url(/fonts/dela.woff2) format('woff2');
+  font-display: swap;
+}
+@font-face {
+  font-family: Zen;
+  src: url(/fonts/zen-500.woff2) format('woff2');
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: Zen;
+  src: url(/fonts/zen-700.woff2) format('woff2');
+  font-weight: 700;
+  font-display: swap;
+}
+:root {
+  --ink: #1b2145;
+  --soft: #4d5170;
+  --paper: #f8eed6;
+  --card: #fffaf0;
+  --line: #1b214526;
+  --red: #c43d1c;
+  --red2: #9e2f13;
+}
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+[hidden] {
+  display: none !important;
+}
+body {
+  min-height: 100dvh;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    500 17px/1.5 Zen,
+    system-ui,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+h1,
+h2 {
+  font-family: Dela, Zen, sans-serif;
+  font-weight: 400;
+  line-height: 1.08;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+a {
+  color: inherit;
+  text-underline-offset: 4px;
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+button {
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 3px solid var(--red);
+  outline-offset: 3px;
+}
+h1:focus {
+  outline: 0;
+}
+.plain {
+  padding: 24px;
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 8px 22px;
+  border-radius: 10px;
+  background: var(--red);
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+  box-shadow: 0 4px 0 var(--red2);
+}
+.btn.dark {
+  background: var(--ink);
+  box-shadow: 0 4px 0 #0c1029;
+}
+.btn:active {
+  transform: translateY(4px);
+  box-shadow: none;
+}
+.btn:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+/* the door */
+#door {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(400px, 1fr);
+}
+.visitor {
+  background: #9fd0d3 url(/sea.webp) 72% 100% / cover;
+  padding: clamp(28px, 5vw, 72px);
+}
+.visitor h1 {
+  font-size: clamp(38px, 5vw, 76px);
+  max-width: 9ch;
+}
+.visitor p {
+  margin: 18px 0 24px;
+  max-width: 25em;
+  font-size: 19px;
+  font-weight: 700;
+}
+#in {
+  align-self: center;
+  width: min(400px, 100% - 48px);
+  margin: 48px auto;
+}
+#in h2 {
+  font-size: 32px;
+  margin-bottom: 28px;
+}
+#in label {
+  display: block;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+#in input {
+  width: 100%;
+  min-height: 52px;
+  padding: 0 16px;
+  margin-bottom: 20px;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  background: var(--card);
+}
+#code {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.12em;
+}
+#code::placeholder {
+  color: #6f7189;
+}
+#in .btn {
+  width: 100%;
+}
+#no {
+  min-height: 1.5em;
+  margin-top: 18px;
+  font-weight: 700;
+  color: var(--red2);
+}
+
+/* the desk */
+#desk header,
+#desk main {
+  width: min(880px, 100% - 40px);
+  margin-inline: auto;
+}
+#desk header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  min-height: 72px;
+}
+#desk header nav {
+  display: flex;
+  gap: 24px;
+}
+#desk header nav > * {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+#desk main {
+  padding: clamp(28px, 6vw, 64px) 0 96px;
+}
+#hello {
+  font-size: clamp(36px, 6vw, 60px);
+}
+#sub {
+  margin-top: 14px;
+  color: var(--soft);
+  max-width: 40em;
+  text-wrap: pretty;
+}
+#tabs {
+  display: flex;
+  gap: 28px;
+  margin-top: 44px;
+  border-bottom: 2px solid var(--line);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+#tabs button {
+  flex: none;
+  min-height: 48px;
+  margin-bottom: 0;
+  font-weight: 700;
+  color: var(--soft);
+  border-bottom: 4px solid transparent;
+}
+#tabs button:focus-visible {
+  outline-offset: -3px;
+}
+#tabs [aria-current] {
+  color: var(--ink);
+  border-color: var(--red);
+}
+#tabs i {
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  margin-left: 4px;
+}
+#said {
+  min-height: 1.5em;
+  margin: 16px 0 4px;
+  font-weight: 700;
+}
+#said.bad {
+  color: var(--red2);
+}
+.none {
+  padding: 40px 0;
+  color: var(--soft);
+}
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-bottom: 8px;
+}
+select {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  background: var(--card);
+  max-width: 100%;
+}
+.notes {
+  list-style: none;
+  padding: 0;
+}
+.notes li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px 28px;
+  align-items: center;
+  padding: 20px 0;
+  border-bottom: 2px solid var(--line);
+}
+.notes p {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+small {
+  display: block;
+  margin-top: 4px;
+  font-size: 15px;
+  color: var(--soft);
+}
+.acts {
+  display: flex;
+  gap: 8px;
+}
+.act {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.act:hover {
+  background: #1b214514;
+}
+.act.yes {
+  background: var(--ink);
+  color: #fff;
+}
+.act.yes:hover {
+  background: #2b3365;
+}
+.act.no {
+  min-width: 92px;
+  color: var(--red2);
+}
+.act.sure,
+.act.sure:hover {
+  background: var(--red);
+  color: #fff;
+}
+.act:disabled {
+  opacity: 0.5;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+th,
+td {
+  text-align: left;
+  padding: 10px 16px 10px 0;
+  border-bottom: 2px solid var(--line);
+  overflow-wrap: anywhere;
+}
+thead th {
+  font-size: 15px;
+  color: var(--soft);
+}
+td:last-child,
+th:last-child {
+  width: 1%;
+  padding-right: 0;
+}
+.num {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.when {
+  white-space: nowrap;
+  color: var(--soft);
+}
+#view h2 {
+  font-size: 24px;
+  margin: 28px 0 10px;
+}
+#view > .act {
+  margin-top: 24px;
+  padding-left: 16px;
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+
+@media (max-width: 820px) {
+  #door {
+    display: block;
+  }
+  .visitor {
+    padding: 28px 24px 34vw;
+    background-position: 60% 100%;
+  }
+  .visitor h1 {
+    font-size: 36px;
+  }
+  .visitor p {
+    font-size: 17px;
+    margin: 10px 0 18px;
+  }
+  #in {
+    margin: 32px auto 48px;
+  }
+}
+@media (max-width: 600px) {
+  #tabs {
+    gap: 20px;
+  }
+  .notes li {
+    grid-template-columns: 1fr;
+  }
+  .act:first-child:not(:only-child) {
+    margin-left: 0;
+  }
+  .when,
+  thead {
+    display: none;
+  }
+}

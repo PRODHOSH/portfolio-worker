@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>Islands admin</title>
+    <meta name="theme-color" content="#f8eed6" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="preload" href="/fonts/dela.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/admin.css" />
+    <script type="module" src="/admin.js"></script>
+  </head>
+  <body>
+    <noscript
+      ><p class="plain">
+        This page needs JavaScript. If you came for my work, it is at <a href="https://prodhosh.me">prodhosh.me</a>.
+      </p></noscript
+    >
+
+    <main id="door" hidden>
+      <section class="visitor">
+        <h1>Looking for my portfolio?</h1>
+        <p>It isn't behind this door. My work is on ten islands, and you get a plane.</p>
+        <a class="btn" href="https://prodhosh.me">Take me there</a>
+      </section>
+      <form id="in">
+        <h2>Prodhosh only</h2>
+        <label for="pw">Password</label>
+        <input id="pw" name="password" type="password" autocomplete="current-password" required />
+        <label for="code">Code from Google Authenticator</label>
+        <input
+          id="code"
+          name="code"
+          inputmode="numeric"
+          autocomplete="one-time-code"
+          pattern="\d{3}\s?\d{3}"
+          maxlength="7"
+          placeholder="123 456"
+          title="Six digits"
+          required
+        />
+        <button class="btn dark">Sign in</button>
+        <p id="no" role="alert"></p>
+      </form>
+    </main>
+
+    <div id="desk" hidden>
+      <header>
+        <b>Islands admin</b>
+        <nav aria-label="Account">
+          <a href="https://prodhosh.me">Open the site</a><button type="button" id="out">Sign out</button>
+        </nav>
+      </header>
+      <main>
+        <h1 id="hello" tabindex="-1"></h1>
+        <p id="sub"></p>
+        <nav id="tabs" aria-label="Views">
+          <button type="button" data-v="waiting">Waiting <i></i></button>
+          <button type="button" data-v="shown">Showing <i></i></button>
+          <button type="button" data-v="scores">Scores <i></i></button>
+          <button type="button" data-v="safety">Sign-ins</button>
+        </nav>
+        <p id="said" role="status"></p>
+        <section id="view"></section>
+      </main>
+    </div>
+  </body>
+</html>

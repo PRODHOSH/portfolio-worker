@@ -4,11 +4,13 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
+import { checkCode, codeAt, toBase32 } from '../src/totp.ts';
 
 /** Runs the real Worker on this machine with an empty database of its own, and asks it everything. */
 const PORT = 8799,
   URL_ = `http://127.0.0.1:${PORT}`,
-  KEY = 'test-password',
+  PASSWORD = 'test-password',
+  TOTP = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
   SITE = 'https://prodhosh.me',
   dir = mkdtempSync(join(tmpdir(), 'islands-api-'));
 let dev;
@@ -25,7 +27,10 @@ const ask = async (path, body, o = {}) => {
   });
   return { status: r.status, headers: r.headers, json: await r.json().catch(() => null) };
 };
-const asOwner = { headers: { authorization: `Bearer ${KEY}` } };
+const asOwner = { headers: { origin: URL_, cookie: '' } };
+const code = (off = 0) => codeAt(TOTP, Math.floor(Date.now() / 30_000) + off);
+const login = async (password, c, headers = { origin: URL_ }) => ask('/v1/admin/login', { password, code: c }, { headers });
+const cookieOf = (r) => r.headers.get('set-cookie')?.split(';')[0];
 
 before(async () => {
   const w = ['wrangler'],
@@ -41,7 +46,9 @@ before(async () => {
       '--persist-to',
       dir,
       '--var',
-      `ADMIN_PASSWORD:${KEY}`,
+      `ADMIN_PASSWORD:${PASSWORD}`,
+      '--var',
+      `ADMIN_TOTP:${TOTP}`,
       '--var',
       'SALT:test',
       '--var',
@@ -70,19 +77,56 @@ after(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
+test('authenticator codes match the published examples', async () => {
+  const secret = toBase32(new TextEncoder().encode('12345678901234567890'));
+  assert.equal(secret, 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ');
+  for (const [seconds, want] of [
+    [59, '287082'],
+    [1111111109, '081804'],
+    [1111111111, '050471'],
+    [1234567890, '005924'],
+    [2000000000, '279037'],
+    [20000000000, '353130'],
+  ]) {
+    assert.equal(await codeAt(secret, Math.floor(seconds / 30)), want);
+    assert.ok(await checkCode(secret, want, seconds * 1000 + 30_000), 'half a minute late is fine');
+    assert.equal(await checkCode(secret, want, seconds * 1000 + 90_000), 0, 'later is not');
+  }
+});
+test('signing in takes both the password and the code, and a code works once', async () => {
+  const good = await code(-1);
+  assert.equal((await login('wrong-password', good)).status, 401);
+  assert.equal((await login(PASSWORD, '000000' === good ? '111111' : '000000')).status, 401);
+  assert.equal((await login(PASSWORD, '')).status, 401);
+  assert.equal((await login(PASSWORD, good, {})).status, 403, 'no origin');
+  assert.equal((await login(PASSWORD, good, { origin: SITE })).status, 403, 'another origin');
+  const r = await login(PASSWORD, good);
+  assert.equal(r.status, 200);
+  assert.match(
+    r.headers.get('set-cookie'),
+    /^__Host-admin=[0-9a-f]{64}; Path=\/; Max-Age=43200; Secure; HttpOnly; SameSite=Strict$/,
+  );
+  assert.equal((await login(PASSWORD, good)).status, 401, 'the same code again');
+  asOwner.headers.cookie = cookieOf(r);
+  const all = (await ask('/v1/admin/all', undefined, asOwner)).json;
+  assert.equal(all.sums.wrong, 3);
+  assert.equal(all.sessions.length, 1);
+  assert.equal(all.sessions[0].here, 1);
+  assert.equal(all.races.length, 14);
+});
 test('a note stays hidden until the owner shows it', async () => {
   const n = { place: 'moon', text: '  Hello\n from   <b>up here</b> ', name: 'Asha', me: id(1) };
   assert.equal((await ask('/v1/notes', n)).status, 201);
   assert.equal((await ask('/v1/notes', n)).status, 201, 'sending it twice is fine');
   assert.deepEqual((await ask('/v1/notes?place=moon')).json.notes, []);
-  const { list } = (await ask('/v1/admin/notes', undefined, asOwner)).json;
+  const list = (await ask('/v1/admin/all', undefined, asOwner)).json.waiting;
   assert.equal(list.length, 1, 'and it is kept once');
   assert.equal(list[0].text, 'Hello from <b>up here</b>');
-  assert.equal((await ask('/v1/admin/notes', { id: list[0].id, act: 'show' }, asOwner)).json.ok, true);
+  assert.equal((await ask('/v1/admin/notes', { ids: [list[0].id], act: 'show' }, asOwner)).json.changed, 1);
   const seen = (await ask('/v1/notes?place=moon')).json.notes;
   assert.equal(seen.length, 1);
   assert.deepEqual(Object.keys(seen[0]).sort(), ['at', 'id', 'name', 'text'], 'nothing about the visitor gets out');
-  await ask('/v1/admin/notes', { id: list[0].id, act: 'delete' }, asOwner);
+  await ask('/v1/admin/notes', { ids: [list[0].id], act: 'delete' }, asOwner);
   assert.deepEqual((await ask('/v1/notes?place=moon')).json.notes, []);
 });
 test('bad notes are refused', async () => {
@@ -151,12 +195,39 @@ test('impossible scores and rude names are refused', async () => {
   ])
     assert.equal((await ask('/v1/scores', { ...ok, ...o })).status, s, JSON.stringify(o));
 });
-test('only the owner gets into the admin page', async () => {
-  for (const h of [{}, { authorization: 'Bearer ' }, { authorization: 'Bearer nope' }])
-    assert.equal((await ask('/v1/admin/notes', undefined, { headers: h })).status, 401);
-  const r = await fetch(`${URL_}/admin`);
-  assert.equal(r.status, 200);
-  assert.match(r.headers.get('content-security-policy'), /script-src 'nonce-/);
+test('nobody else gets into the admin page', async () => {
+  for (const cookie of ['', '__Host-admin=', `__Host-admin=${'0'.repeat(64)}`, 'x=1'])
+    for (const [path, b] of [
+      ['all'],
+      ['notes', { ids: [1], act: 'delete' }],
+      ['scores', { race: 'moon', who: 'x' }],
+      ['logout', { all: true }],
+    ])
+      assert.equal((await ask(`/v1/admin/${path}`, b, { headers: { origin: URL_, cookie } })).status, 401, path);
+  // a signed-in browser that is tricked by another site
+  for (const origin of [SITE, 'https://evil.example', 'null'])
+    assert.equal(
+      (await ask('/v1/admin/notes', { ids: [1], act: 'delete' }, { headers: { ...asOwner.headers, origin } })).status,
+      403,
+    );
+  const read = await ask('/v1/admin/all', undefined, { headers: { ...asOwner.headers, origin: SITE } });
+  assert.equal(read.headers.get('access-control-allow-origin'), null, 'the website cannot read it');
+  assert.equal((await ask('/v1/admin/notes', { ids: [1], act: 'constructor' }, asOwner)).status, 400);
+  assert.equal((await ask('/v1/admin/notes', { ids: ['1 OR 1=1'], act: 'delete' }, asOwner)).status, 400);
+  const page = await fetch(`${URL_}/admin`);
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get('content-security-policy'), /default-src 'none'; script-src 'self';.*frame-ancestors 'none'/);
+  assert.match(page.headers.get('x-robots-tag'), /noindex/);
+});
+test('signing out ends the session, here or everywhere', async () => {
+  const second = { headers: { origin: URL_, cookie: cookieOf(await login(PASSWORD, await code())) } },
+    is = async (o) => (await ask('/v1/admin/all', undefined, o)).status;
+  assert.equal(await is(second), 200);
+  assert.equal((await ask('/v1/admin/logout', {}, second)).status, 200);
+  assert.equal(await is(second), 401);
+  assert.equal(await is(asOwner), 200);
+  assert.equal((await ask('/v1/admin/logout', { all: true }, asOwner)).status, 200);
+  assert.equal(await is(asOwner), 401);
 });
 test('only the site may use it from a browser', async () => {
   const yes = await ask('/v1/notes?place=sea', undefined, { headers: { origin: SITE } }),
@@ -176,11 +247,14 @@ test('somebody who does not stop is stopped', async () => {
     s = (await ask('/v1/notes', { place: 'mars', text: `note ${i}`, me: id(200 + i) })).status;
   assert.equal(s, 429);
 });
-// last, because it locks this address out
-test('guessing the password is stopped, even with the right one', async () => {
-  const guess = (p) => ask('/v1/admin/notes', undefined, { headers: { authorization: `Bearer ${p}` } });
-  let n = 0;
-  while ((await guess(`wrong-${n}`)).status === 401 && n < 40) n++;
-  assert.ok(n > 0 && n <= 20, `${n} guesses`);
-  assert.equal((await guess(KEY)).status, 429);
+// the last two lock this address out
+test('guessing is stopped, even with the right password and code', async () => {
+  const tries = await Promise.all(Array.from({ length: 14 }, (_, i) => login(`wrong-${i}`, '123456')));
+  assert.equal(tries.filter((r) => r.status === 401).length, 10, 'all at once does not help');
+  assert.equal(tries.filter((r) => r.status === 429).length, 4);
+  assert.equal((await login(PASSWORD, await code(1))).status, 429);
+});
+test('a flood is turned away', async () => {
+  const all = await Promise.all(Array.from({ length: 150 }, () => ask('/v1/notes?place=sea')));
+  assert.ok(all.some((r) => r.status === 429));
 });
