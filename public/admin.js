@@ -91,6 +91,7 @@ const fail = (e) => {
 
 /* ---------- is this a person? ---------- */
 const TURNSTILE = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+const STUCK = 'The check for robots did not load. An ad blocker may be stopping it';
 let widget = null,
   pass = '';
 /** Cloudflare's check, when the worker has it switched on. It shows itself only if it wants a click. */
@@ -112,18 +113,30 @@ async function check() {
     theme: 'light',
     size: 'flexible',
     appearance: 'interaction-only',
-    callback: (t) => (pass = t),
+    callback: (t) => {
+      pass = t;
+      calm();
+    },
+    'before-interactive-callback': () => {
+      $('#check').classList.add('asks');
+      calm();
+    },
     'expired-callback': () => (pass = ''),
     'error-callback': () => {
       pass = '';
-      $('#no').textContent = 'The check for robots did not load. An ad blocker may be stopping it';
+      $('#no').textContent = STUCK;
       return true;
     },
   });
 }
+/** Cloudflare tries again by itself. When that helps, the complaint goes away. */
+function calm() {
+  if ($('#no').textContent === STUCK) $('#no').textContent = '';
+}
 /** A pass works once. */
 function again() {
   pass = '';
+  $('#check').classList.remove('asks');
   if (widget) window.turnstile.reset(widget);
 }
 async function passed() {

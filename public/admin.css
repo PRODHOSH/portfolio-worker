@@ -385,6 +385,6 @@ th:last-child {
 }
 
 /* Turnstile takes no room until it wants a click */
-#check:has(iframe) {
+#check.asks {
   margin-bottom: 14px;
 }
